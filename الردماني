@@ -1,0 +1,135 @@
+from kivy.app import App
+from kivy.uix.boxlayout import BoxLayout
+from kivy.uix.label import Label
+from kivy.uix.button import Button
+from kivy.uix.textinput import TextInput
+from kivy.uix.scrollview import ScrollView
+from kivy.uix.gridlayout import GridLayout
+import json
+import os
+
+DATA_FILE = "inventory.json"
+
+
+class InventoryApp(App):
+
+    def load_data(self):
+        if not os.path.exists(DATA_FILE):
+            return {"items": [], "sales": []}
+        with open(DATA_FILE, "r", encoding="utf-8") as f:
+            return json.load(f)
+
+    def save_data(self):
+        with open(DATA_FILE, "w", encoding="utf-8") as f:
+            json.dump(self.data, f, ensure_ascii=False, indent=2)
+
+    def build(self):
+        self.data = self.load_data()
+
+        main = BoxLayout(orientation="vertical")
+
+        title = Label(text="نظام إدارة مخزون بسيط", font_size=30, size_hint=(1, 0.2))
+        main.add_widget(title)
+
+        # إضافة منتج
+        add_box = BoxLayout(size_hint=(1, 0.15))
+        self.item_name = TextInput(hint_text="اسم المنتج")
+        self.item_qty = TextInput(hint_text="الكمية", input_filter="int")
+        add_btn = Button(text="إضافة", on_press=self.add_item)
+
+        add_box.add_widget(self.item_name)
+        add_box.add_widget(self.item_qty)
+        add_box.add_widget(add_btn)
+
+        main.add_widget(add_box)
+
+        # بيع
+        sell_box = BoxLayout(size_hint=(1, 0.15))
+        self.sell_name = TextInput(hint_text="اسم المنتج")
+        self.sell_qty = TextInput(hint_text="الكمية", input_filter="int")
+        self.sell_client = TextInput(hint_text="اسم المدين")
+        sell_btn = Button(text="بيع", on_press=self.sell_item)
+
+        sell_box.add_widget(self.sell_name)
+        sell_box.add_widget(self.sell_qty)
+        sell_box.add_widget(self.sell_client)
+        sell_box.add_widget(sell_btn)
+
+        main.add_widget(sell_box)
+
+        # عرض المخزون
+        self.items_layout = GridLayout(cols=1, size_hint_y=None)
+        self.items_layout.bind(minimum_height=self.items_layout.setter("height"))
+
+        scroll = ScrollView()
+        scroll.add_widget(self.items_layout)
+        main.add_widget(scroll)
+
+        self.refresh_items()
+        return main
+
+    def add_item(self, _):
+        name = self.item_name.text.strip()
+        qty = self.item_qty.text.strip()
+
+        if not name or not qty:
+            return
+
+        qty = int(qty)
+
+        for item in self.data["items"]:
+            if item["name"] == name:
+                item["qty"] += qty
+                break
+        else:
+            self.data["items"].append({"name": name, "qty": qty})
+
+        self.save_data()
+        self.refresh_items()
+
+        self.item_name.text = ""
+        self.item_qty.text = ""
+
+    def sell_item(self, _):
+        name = self.sell_name.text.strip()
+        qty = self.sell_qty.text.strip()
+        client = self.sell_client.text.strip()
+
+        if not name or not qty or not client:
+            return
+
+        qty = int(qty)
+
+        for item in self.data["items"]:
+            if item["name"] == name:
+                if item["qty"] >= qty:
+                    item["qty"] -= qty
+                    self.data["sales"].append({
+                        "item": name,
+                        "qty": qty,
+                        "client": client
+                    })
+                break
+
+        self.save_data()
+        self.refresh_items()
+
+        self.sell_name.text = ""
+        self.sell_qty.text = ""
+        self.sell_client.text = ""
+
+    def refresh_items(self):
+        self.items_layout.clear_widgets()
+
+        for item in self.data["items"]:
+            row = Label(
+                text=f"{item['name']} — الكمية المتبقية: {item['qty']}",
+                font_size=22,
+                size_hint_y=None,
+                height=50
+            )
+            self.items_layout.add_widget(row)
+
+
+if __name__ == "__main__":
+    InventoryApp().run()
